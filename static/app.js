@@ -3,19 +3,26 @@
   const MAX_FILE_BYTES = 30 * 1024 * 1024;
   // Matches the server, which copies pages as-is at this quality, without recompression.
   const LOSSLESS_QUALITY = 100;
+  const THEME_STORAGE_KEY = "pdf-tools-theme";
 
+  const docSheet = document.getElementById("docSheet");
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
   const fileList = document.getElementById("fileList");
-  const empty = document.getElementById("empty");
   const mergeBtn = document.getElementById("mergeBtn");
+  const mergeBtnLabel = document.getElementById("mergeBtnLabel");
   const clearBtn = document.getElementById("clearBtn");
   const count = document.getElementById("count");
   const quality = document.getElementById("quality");
   const qualityValue = document.getElementById("qualityValue");
+  const qualityNote = document.getElementById("qualityNote");
+  const presetButtons = Array.from(document.querySelectorAll(".preset[data-quality]"));
+  const outputPages = document.getElementById("outputPages");
   const inputSize = document.getElementById("inputSize");
   const estimatedSize = document.getElementById("estimatedSize");
+  const savingsBadge = document.getElementById("savingsBadge");
   const toast = document.getElementById("toast");
+  const themeToggle = document.getElementById("themeToggle");
   const openAuthBtn = document.getElementById("openAuthBtn");
   const authModal = document.getElementById("authModal");
   const authCloseBtn = document.getElementById("authCloseBtn");
@@ -34,6 +41,36 @@
   const isAuthed = document.body && document.body.dataset
     ? document.body.dataset.authed === "1"
     : false;
+
+  // Theme switcher: defaults to OS preference, toggles explicitly when clicked.
+  function currentTheme() {
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === "light" || explicit === "dark") return explicit;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {}
+    if (themeToggle) {
+      const next = theme === "dark" ? "light" : "dark";
+      themeToggle.setAttribute("aria-label", `Switch to ${next} mode`);
+      themeToggle.title = `Switch to ${next} mode`;
+    }
+  }
+
+  if (themeToggle) {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    themeToggle.setAttribute("aria-label", `Switch to ${next} mode`);
+    themeToggle.title = `Switch to ${next} mode`;
+    themeToggle.addEventListener("click", () => {
+      applyTheme(currentTheme() === "dark" ? "light" : "dark");
+    });
+  }
 
   function buildAccessRequestMailto() {
     const origin = window.location && window.location.origin ? window.location.origin : "";
@@ -256,6 +293,22 @@
     return sum;
   }
 
+  function totalOutputPages() {
+    let total = 0;
+    let unknown = false;
+    for (const n of nodes) {
+      const d = docs.get(n.docId);
+      if (!d) continue;
+      if (n.type === "doc") {
+        if (d.pages == null) unknown = true;
+        else total += d.pages;
+      } else if (n.type === "page") {
+        total += 1;
+      }
+    }
+    return { total, unknown };
+  }
+
   // Approximate the bytes that end up in the output: a share of each doc by pages kept.
   function usedInputBytes() {
     const pagesUsed = new Map();
@@ -285,7 +338,21 @@
 
   function renderQualityLabel() {
     const q = Number(quality.value);
+    const min = Number(quality.min);
+    const max = Number(quality.max);
+    const pct = ((q - min) / (max - min)) * 100;
+    quality.style.setProperty("--range-pct", `${pct.toFixed(2)}%`);
     qualityValue.textContent = q >= LOSSLESS_QUALITY ? "Original" : `${q}%`;
+    if (qualityNote) {
+      qualityNote.textContent = q >= LOSSLESS_QUALITY
+        ? "Copies pages as-is with no recompression."
+        : "Re-encodes embedded images to reduce file size.";
+    }
+    for (const btn of presetButtons) {
+      const active = Number(btn.dataset.quality) === q;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
   }
 
   function allDocsReady() {
@@ -297,15 +364,35 @@
 
   function setUiState() {
     const hasAny = docs.size > 0;
-    empty.style.display = hasAny ? "none" : "block";
+    if (docSheet) docSheet.classList.toggle("is-empty", !hasAny);
     mergeBtn.disabled = merging || !hasAny || !allDocsReady();
-    mergeBtn.textContent = merging ? "Downloading…" : "Download";
+    if (mergeBtnLabel) mergeBtnLabel.textContent = merging ? "Preparing PDF…" : "Download PDF";
     clearBtn.disabled = merging || !hasAny;
     // The merge request holds the uploads it names, so they must not be removed meanwhile.
     fileList.inert = merging;
     count.textContent = String(docs.size);
-    inputSize.textContent = formatBytes(totalInputBytes());
-    estimatedSize.textContent = formatBytes(estimateOutputBytes());
+
+    const { total, unknown } = totalOutputPages();
+    if (outputPages) outputPages.textContent = hasAny && unknown && total === 0 ? "…" : String(total);
+
+    const inBytes = totalInputBytes();
+    const estBytes = estimateOutputBytes();
+    inputSize.textContent = formatBytes(inBytes);
+    estimatedSize.textContent = formatBytes(estBytes);
+
+    if (savingsBadge) {
+      if (hasAny && inBytes > 0 && estBytes < inBytes) {
+        const pct = Math.round(((inBytes - estBytes) / inBytes) * 100);
+        if (pct >= 5) {
+          savingsBadge.textContent = `-${pct}%`;
+          savingsBadge.hidden = false;
+        } else {
+          savingsBadge.hidden = true;
+        }
+      } else {
+        savingsBadge.hidden = true;
+      }
+    }
   }
 
   async function deleteUpload(uploadId) {
@@ -493,27 +580,47 @@
     renderList();
   }
 
+  const ICONS = {
+    grip:
+      '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="4" r="1.15"/><circle cx="10.5" cy="4" r="1.15"/><circle cx="5.5" cy="8" r="1.15"/><circle cx="10.5" cy="8" r="1.15"/><circle cx="5.5" cy="12" r="1.15"/><circle cx="10.5" cy="12" r="1.15"/></svg>',
+    doc:
+      '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3.5A1.5 1.5 0 0 1 7.5 2h6.38a1.5 1.5 0 0 1 1.06.44l3.62 3.62a1.5 1.5 0 0 1 .44 1.06V20.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20.5v-17Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 2v4a1 1 0 0 0 1 1h4" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    trash:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    chevronDown:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+    chevronUp:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>',
+    retry:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  };
+
   function renderList() {
     // Replacing the dragged element would break the drag, and dragend renders anyway.
     if (draggingEl) return;
     fileList.innerHTML = "";
 
-    const icons = {
-      trash:
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h5v2H3V5h5l1-2Zm1 7h2v9h-2v-9Zm4 0h2v9h-2v-9ZM6 8h12l-1 14H7L6 8Z"/></svg>',
-      chevronDown:
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.7 8.7a1 1 0 0 1 1.4 0L12 12.6l3.9-3.9a1 1 0 1 1 1.4 1.4l-4.6 4.6a1 1 0 0 1-1.4 0L6.7 10.1a1 1 0 0 1 0-1.4Z"/></svg>',
-      chevronUp:
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.7 15.3a1 1 0 0 0 1.4 0l3.9-3.9 3.9 3.9a1 1 0 1 0 1.4-1.4l-4.6-4.6a1 1 0 0 0-1.4 0l-4.6 4.6a1 1 0 0 0 0 1.4Z"/></svg>',
-      retry:
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7Z"/></svg>',
-    };
-
     function iconBtn({ kind, label, onClick, disabled = false }) {
       const b = document.createElement("button");
-      b.className = `btn icon-btn${kind === "danger" ? " danger" : ""}`;
+      b.className = `btn icon-btn ghost${kind === "danger" ? " danger" : ""}`;
       b.type = "button";
-      b.innerHTML = kind === "danger" ? icons.trash : icons[kind];
+      b.innerHTML = kind === "danger" ? ICONS.trash : ICONS[kind];
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      b.disabled = disabled;
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      });
+      return b;
+    }
+
+    function textActionBtn({ text, icon, label, onClick, disabled = false }) {
+      const b = document.createElement("button");
+      b.className = "btn btn-text-action";
+      b.type = "button";
+      b.innerHTML = `<span>${text}</span>${ICONS[icon]}`;
       b.setAttribute("aria-label", label);
       b.title = label;
       b.disabled = disabled;
@@ -534,7 +641,21 @@
       li.dataset.id = n.id;
       li.draggable = n.type !== "header";
 
-      if (n.type === "page") {
+      if (n.type !== "header") {
+        const grip = document.createElement("span");
+        grip.className = "drag-grip";
+        grip.innerHTML = ICONS.grip;
+        grip.setAttribute("aria-hidden", "true");
+        li.appendChild(grip);
+      }
+
+      if (n.type === "doc") {
+        const badge = document.createElement("span");
+        badge.className = "doc-badge";
+        badge.innerHTML = ICONS.doc;
+        badge.setAttribute("aria-hidden", "true");
+        li.appendChild(badge);
+      } else if (n.type === "page") {
         const thumb = document.createElement("button");
         thumb.type = "button";
         thumb.className = "thumb-btn";
@@ -581,14 +702,16 @@
 
       if (n.type === "doc") {
         name.textContent = d.name;
-        const parts = [formatBytes(d.size), "PDF"];
+        const parts = [formatBytes(d.size)];
         if (d.pages != null) parts.push(`${d.pages} page${d.pages === 1 ? "" : "s"}`);
         if (d.status === "uploading") parts.push("uploading…");
         if (d.status === "failed") parts.push(d.error);
         sub.textContent = parts.join(" · ");
       } else if (n.type === "header") {
         name.textContent = d.name;
-        sub.textContent = d.status === "failed" ? d.error : "Page editing (drag pages/documents to reorder)";
+        sub.textContent = d.status === "failed"
+          ? d.error
+          : `${formatBytes(d.size)} · Drag pages to reorder`;
       } else {
         name.textContent = `Page ${n.page}`;
         sub.textContent = d.name;
@@ -611,14 +734,16 @@
       }
       if (n.type === "doc") {
         const canExpand = d.pages != null && d.pages > 1;
-        tools.appendChild(
-          iconBtn({
-            kind: "chevronDown",
-            label: "Show pages",
-            onClick: () => expandDoc(n.docId),
-            disabled: !canExpand,
-          }),
-        );
+        if (canExpand) {
+          tools.appendChild(
+            textActionBtn({
+              text: "Pages",
+              icon: "chevronDown",
+              label: "Show pages",
+              onClick: () => expandDoc(n.docId),
+            }),
+          );
+        }
         tools.appendChild(
           iconBtn({
             kind: "danger",
@@ -628,8 +753,9 @@
         );
       } else if (n.type === "header") {
         tools.appendChild(
-          iconBtn({
-            kind: "chevronUp",
+          textActionBtn({
+            text: "Collapse",
+            icon: "chevronUp",
             label: "Hide pages",
             onClick: () => collapseDoc(n.docId),
             disabled: !canCollapse(n.docId),
@@ -731,6 +857,14 @@
     setUiState();
   });
 
+  for (const btn of presetButtons) {
+    btn.addEventListener("click", () => {
+      quality.value = btn.dataset.quality;
+      renderQualityLabel();
+      setUiState();
+    });
+  }
+
   clearBtn.addEventListener("click", () => {
     for (const d of docs.values()) {
       if (d.uploadId) void deleteUpload(d.uploadId);
@@ -821,7 +955,7 @@
       a.remove();
       // Revoking synchronously can cancel the download in Firefox and Safari.
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      showToast("Downloaded.");
+      showToast("Downloaded merged.pdf.");
     } catch (err) {
       showToast(err && err.message ? err.message : "Merge failed.");
     } finally {
@@ -885,5 +1019,4 @@
       e.stopPropagation();
     }
   });
-
 })();

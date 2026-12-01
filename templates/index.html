@@ -3,16 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PDF Tools — Merge &amp; optimize PDFs</title>
-    <meta name="description" content="PDF Tools is a fast, privacy-first PDF utility: merge multiple PDFs, reorder pages, choose output quality. Files are processed temporarily and deleted after processing; transport is HTTPS/TLS." />
+    <title>PDF Tools — Merge, reorder &amp; optimize PDFs</title>
+    <meta name="description" content="Merge multiple PDFs, reorder or remove pages, and tune output quality. Files are processed ephemerally over HTTPS and deleted after processing." />
     <meta name="keywords" content="pdf, merge pdf, combine pdf, reorder pages, optimize pdf, compress pdf, ghostscript" />
     <meta name="robots" content="index,follow,max-image-preview:large" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <link rel="canonical" href="https://pdftools.iyazerski.dev/" />
 
     <meta property="og:site_name" content="PDF Tools" />
-    <meta property="og:title" content="PDF Tools | Merge &amp; optimize PDFs" />
-    <meta property="og:description" content="PDF Tools is a fast, privacy-first PDF utility: merge multiple PDFs, reorder pages, choose output quality. Files are processed temporarily and deleted after processing; transport is HTTPS/TLS." />
+    <meta property="og:title" content="PDF Tools — Merge, reorder &amp; optimize PDFs" />
+    <meta property="og:description" content="Merge multiple PDFs, reorder or remove pages, and tune output quality. Files are processed ephemerally over HTTPS and deleted after processing." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://pdftools.iyazerski.dev/" />
     <meta property="og:image" content="https://pdftools.iyazerski.dev/og-image.svg" />
@@ -21,13 +21,23 @@
     <meta property="og:image:height" content="630" />
 
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="PDF Tools | Merge &amp; optimize PDFs" />
-    <meta name="twitter:description" content="PDF Tools is a fast, privacy-first PDF utility: merge multiple PDFs, reorder pages, choose output quality. Files are processed temporarily and deleted after processing; transport is HTTPS/TLS." />
+    <meta name="twitter:title" content="PDF Tools — Merge, reorder &amp; optimize PDFs" />
+    <meta name="twitter:description" content="Merge multiple PDFs, reorder or remove pages, and tune output quality. Files are processed ephemerally over HTTPS and deleted after processing." />
     <meta name="twitter:image" content="https://pdftools.iyazerski.dev/og-image.svg" />
 
-    <meta name="theme-color" content="#0a0f1d" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+    <script>
+      (() => {
+        try {
+          const t = localStorage.getItem("pdf-tools-theme");
+          if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+        } catch {}
+      })();
+    </script>
 
     <script type="application/ld+json">
       {
@@ -37,7 +47,7 @@
         "url": "https://pdftools.iyazerski.dev/",
         "applicationCategory": "UtilityApplication",
         "operatingSystem": "Any",
-        "description": "PDF Tools is a fast, privacy-first PDF utility: merge multiple PDFs, reorder pages, choose output quality. Files are processed temporarily and deleted after processing; transport is HTTPS/TLS.",
+        "description": "Merge multiple PDFs, reorder or remove pages, and tune output quality. Files are processed ephemerally over HTTPS and deleted after processing.",
         "isPartOf": { "@type": "WebSite", "name": "iyazerski.dev", "url": "https://iyazerski.dev/" },
         "publisher": { "@type": "Person", "name": "Ihar Yazerski", "url": "https://iyazerski.dev/" }
       }
@@ -47,133 +57,218 @@
     <script defer src="/static/app.js?v={{ASSET_VERSION}}"></script>
   </head>
   <body data-authed="{{AUTH_DATA}}" data-login-error="{{LOGIN_ERROR_DATA}}">
-    <div class="bg"></div>
-    <main class="shell">
+    <div class="app">
       <header class="topbar">
-        <div class="brand">
-	          <div class="logo" aria-hidden="true">PDF</div>
-	          <div>
-	            <div class="title">PDF Tools</div>
-	            <div class="subtitle">
-	              Merge, reorder pages &amp; optimize PDFs. Part of
-	              <a href="https://iyazerski.dev/" target="_blank" rel="noopener noreferrer">iyazerski.dev</a>
-	            </div>
-	          </div>
-	        </div>
+        <div class="topbar-inner">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M5 3.5A1.5 1.5 0 0 1 6.5 2h7.38a1.5 1.5 0 0 1 1.06.44l3.62 3.62a1.5 1.5 0 0 1 .44 1.06V20.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20.5v-17Z" stroke="currentColor" stroke-width="1.6" />
+                <path d="M14 2v4.5a1 1 0 0 0 1 1h4.5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M8.5 13h7M8.5 16.5h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="brand-name">PDF Tools</span>
+            <span class="brand-sep" aria-hidden="true">/</span>
+            <a class="brand-parent" href="https://iyazerski.dev/" target="_blank" rel="noopener noreferrer">iyazerski.dev</a>
+          </div>
 
-        <div class="top-actions">
-          <button id="openAuthBtn" class="btn primary auth-when-unauthed" type="button">Sign in</button>
-          <form class="auth-when-authed" method="post" action="/logout">
-            <button class="btn ghost" type="submit">Log out</button>
-          </form>
+          <div class="top-actions">
+            <button id="themeToggle" class="btn icon-btn ghost" type="button" aria-label="Switch color theme" title="Switch color theme">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+            </button>
+            <button id="openAuthBtn" class="btn primary auth-when-unauthed" type="button">Sign in</button>
+            <form class="auth-when-authed" method="post" action="/logout">
+              <button class="btn" type="submit">Log out</button>
+            </form>
+          </div>
         </div>
       </header>
 
-      <section class="grid">
-        <div class="card">
-          <div class="section-title">Upload PDFs</div>
-          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDFs">
-            <div class="dz-title auth-when-authed">Drag &amp; drop up to 10 PDF files</div>
-            <div class="dz-sub auth-when-authed">…or click to choose files</div>
-
-            <div class="dz-title auth-when-unauthed">Sign in to upload PDFs</div>
-            <div class="dz-sub auth-when-unauthed">Click to sign in</div>
+      <main class="workspace">
+        <section class="column column-docs" aria-labelledby="docsHeading">
+          <div class="column-head">
+            <h1 id="docsHeading" class="column-title">Documents</h1>
+            <div class="column-meta">
+              <span id="count">0</span> / 10 files
+            </div>
           </div>
-          <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple hidden />
 
-          <div class="list-head">
-            <div class="muted">Order matters (drag to reorder)</div>
-            <div class="muted"><span id="count">0</span>/10</div>
+          <div id="docSheet" class="sheet is-empty">
+            <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload PDFs">
+              <div class="dz-empty-view">
+                <div class="dz-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 15V4" />
+                    <path d="m7.5 8.5 4.5-4.5 4.5 4.5" />
+                    <path d="M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-2" />
+                  </svg>
+                </div>
+                <div class="dz-title auth-when-authed">
+                  Drop PDF files here, or <span class="dz-link">browse</span>
+                </div>
+                <div class="dz-sub auth-when-authed">
+                  Up to 10 files, 30 MB each. Drag documents or pages to reorder.
+                </div>
+
+                <div class="dz-title auth-when-unauthed">Sign in to upload PDFs</div>
+                <div class="dz-sub auth-when-unauthed">
+                  Merge documents, reorder individual pages, and compress output.
+                </div>
+              </div>
+
+              <div class="dz-compact-view">
+                <span class="dz-compact-left">
+                  <svg class="dz-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  <span class="auth-when-authed">Add PDF files or drop here</span>
+                  <span class="auth-when-unauthed">Sign in to add PDFs</span>
+                </span>
+                <span class="dz-compact-hint">Drag to reorder</span>
+              </div>
+            </div>
+            <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple hidden />
+
+            <ul id="fileList" class="file-list" aria-label="Uploaded PDFs"></ul>
           </div>
-          <ul id="fileList" class="file-list" aria-label="Uploaded PDFs"></ul>
-          <div id="empty" class="empty">No files yet.</div>
-        </div>
+        </section>
 
-        <div class="card">
-          <div class="section-title">Output settings</div>
-          <div class="row">
-            <div>
-              <div class="label-row">
-                <div class="label">Quality</div>
-                <div class="pill"><span id="qualityValue">80%</span></div>
+        <aside class="column column-export" aria-labelledby="exportHeading">
+          <div class="column-head">
+            <h2 id="exportHeading" class="column-title">Export</h2>
+          </div>
+
+          <div class="sheet export-panel">
+            <div class="export-section">
+              <div class="field-head">
+                <label class="field-label" for="quality">Quality</label>
+                <span id="qualityValue" class="field-value">80%</span>
               </div>
               <input id="quality" class="range" type="range" min="10" max="100" value="80" />
+              <div class="presets" role="group" aria-label="Quality presets">
+                <button class="preset" type="button" data-quality="50">Compact</button>
+                <button class="preset is-active" type="button" data-quality="80">Balanced</button>
+                <button class="preset" type="button" data-quality="100">Original</button>
+              </div>
+              <p id="qualityNote" class="field-note">Re-encodes embedded images to reduce file size.</p>
+            </div>
+
+            <div class="export-section summary">
+              <div class="summary-row">
+                <span class="summary-k">Output pages</span>
+                <span class="summary-v" id="outputPages">0</span>
+              </div>
+              <div class="summary-row">
+                <span class="summary-k">Input size</span>
+                <span class="summary-v" id="inputSize">0 B</span>
+              </div>
+              <div class="summary-row">
+                <span class="summary-k">Estimated output</span>
+                <span class="summary-v">
+                  <span id="estimatedSize">0 B</span>
+                  <span id="savingsBadge" class="savings" hidden></span>
+                </span>
+              </div>
+            </div>
+
+            <div class="export-section actions">
+              <button id="mergeBtn" class="btn primary cta" type="button" disabled>
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 4v11" />
+                  <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
+                  <path d="M5 19.5h14" />
+                </svg>
+                <span id="mergeBtnLabel">Download PDF</span>
+              </button>
+              <button id="clearBtn" class="btn clear-btn" type="button" disabled>Clear all</button>
             </div>
           </div>
 
-          <div class="stats">
-            <div class="stat">
-              <div class="stat-k">Input size</div>
-              <div class="stat-v" id="inputSize">0 B</div>
-            </div>
-            <div class="stat">
-              <div class="stat-k">Estimated output</div>
-              <div class="stat-v" id="estimatedSize">0 B</div>
-            </div>
-          </div>
-
-          <div class="actions">
-            <button id="mergeBtn" class="btn primary cta" type="button" disabled>Download</button>
-            <button id="clearBtn" class="btn" type="button" disabled>Clear</button>
-          </div>
-
-          <div class="hint hint-block">
-            <div class="hint-title">Privacy &amp; security</div>
-            <div>Files are processed in a short-lived workspace and deleted after processing.</div>
-            <div>Transport is encrypted with HTTPS/TLS; we don’t persist or share your PDFs.</div>
-          </div>
-
-          <div id="toast" class="toast" role="status" aria-live="polite"></div>
-        </div>
-      </section>
+          <p class="privacy-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            <span>Encrypted in transit via HTTPS. Files are kept in temporary storage only while you work and deleted afterwards.</span>
+          </p>
+        </aside>
+      </main>
 
       <footer class="footer">
-        <div class="footer-left">© 2026 Ihar Yazerski</div>
-        <a class="footer-link" href="https://github.com/iyazerski/pdf-tools" target="_blank" rel="noopener noreferrer" aria-label="Open GitHub repository">
-          <svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path fill="currentColor" d="M12 .5C5.7.5.6 5.6.6 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.2-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.6 1.8 2.9 2.2.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2 1-.3 2-.4 3.1-.4 1.1 0 2.1.1 3.1.4 2.3-1.6 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 2 1.2 3.3 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.4 5.6 18.3.5 12 .5z" />
-          </svg>
-          <span>GitHub</span>
-        </a>
+        <div class="footer-inner">
+          <div class="footer-left">
+            <span>© 2026 Ihar Yazerski</span>
+            <span class="footer-dot" aria-hidden="true">·</span>
+            <a class="footer-link" href="https://iyazerski.dev/" target="_blank" rel="noopener noreferrer">iyazerski.dev</a>
+          </div>
+          <a class="footer-link footer-gh" href="https://github.com/iyazerski/pdf-tools" target="_blank" rel="noopener noreferrer" aria-label="Open GitHub repository">
+            <svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M12 .5C5.7.5.6 5.6.6 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2.1c-3.2.7-3.9-1.4-3.9-1.4-.5-1.2-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 1.1.1 1.7 1.1 1.7 1.1 1 .1.6 1.8 2.9 2.2.1-.7.4-1.2.7-1.5-2.6-.3-5.3-1.3-5.3-5.8 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2 1-.3 2-.4 3.1-.4 1.1 0 2.1.1 3.1.4 2.3-1.6 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1.8.9 1.2 2 1.2 3.3 0 4.5-2.7 5.5-5.3 5.8.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.4 5.6 18.3.5 12 .5z" />
+            </svg>
+            <span>GitHub</span>
+          </a>
+        </div>
       </footer>
-    </main>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <div id="authModal" class="modal-backdrop" hidden>
-      <section class="modal card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
         <div class="modal-head">
-          <div class="modal-title" id="authTitle">Sign in to upload</div>
-          <button id="authCloseBtn" class="btn icon-btn" type="button" aria-label="Close">
-            <span aria-hidden="true">×</span>
+          <div>
+            <h2 class="modal-title" id="authTitle">Sign in</h2>
+            <p class="modal-sub">Enter your credentials to upload and merge PDFs.</p>
+          </div>
+          <button id="authCloseBtn" class="btn icon-btn ghost" type="button" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </div>
         <div id="authError" class="alert" role="alert" hidden></div>
         <form id="authForm" class="form" method="post" action="/login" autocomplete="on">
-          <label class="label" for="authUsername">Username</label>
-          <input id="authUsername" class="input" type="text" name="username" autocomplete="username" required />
-          <label class="label" for="authPassword">Password</label>
-          <input id="authPassword" class="input" type="password" name="password" autocomplete="current-password" required />
-          <button class="btn primary" type="submit">Sign in</button>
+          <div class="form-field">
+            <label class="label" for="authUsername">Username</label>
+            <input id="authUsername" class="input" type="text" name="username" autocomplete="username" required />
+          </div>
+          <div class="form-field">
+            <label class="label" for="authPassword">Password</label>
+            <input id="authPassword" class="input" type="password" name="password" autocomplete="current-password" required />
+          </div>
+          <button class="btn primary modal-submit" type="submit">Sign in</button>
         </form>
-        <div class="hint access-row">
-          <span>No login details?</span>
+        <div class="access-row">
+          <span>Need access?</span>
           <a id="requestAccessLink" class="access-link" href="mailto:ihar.yazerski@gmail.com">Request access</a>
-          <span class="access-sep">or email me at</span>
+          <span class="access-sep">or email</span>
           <span class="email-text">ihar.yazerski@gmail.com</span>
         </div>
       </section>
     </div>
 
     <div id="previewModal" class="modal-backdrop" hidden>
-      <section class="modal card modal-preview" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+      <section class="modal modal-preview" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
         <div class="modal-head">
-          <div class="modal-title" id="previewTitle">Preview</div>
-          <button id="previewCloseBtn" class="btn icon-btn" type="button" aria-label="Close">
-            <span aria-hidden="true">×</span>
+          <div class="preview-heading">
+            <h2 class="modal-title" id="previewTitle">Preview</h2>
+            <div class="preview-meta" id="previewMeta"></div>
+          </div>
+          <button id="previewCloseBtn" class="btn icon-btn ghost" type="button" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
           </button>
         </div>
-        <div class="preview-meta muted" id="previewMeta"></div>
         <div class="preview-stage" aria-live="polite">
-          <div id="previewLoading" class="preview-loading">Loading…</div>
+          <div id="previewLoading" class="preview-loading">Rendering page…</div>
           <img id="previewImg" class="preview-img" alt="PDF page preview" hidden />
         </div>
       </section>
