@@ -26,15 +26,21 @@
     <meta name="twitter:image" content="https://pdftools.iyazerski.dev/og-image.svg" />
 
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
+    <meta id="themeColorMeta" name="theme-color" content="#f7f7f5" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 
     <script>
       (() => {
         try {
           const t = localStorage.getItem("pdf-tools-theme");
-          if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+          if (t === "light" || t === "dark") {
+            document.documentElement.dataset.theme = t;
+            const meta = document.getElementById("themeColorMeta");
+            if (meta) meta.content = t === "dark" ? "#111110" : "#f7f7f5";
+          } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+            const meta = document.getElementById("themeColorMeta");
+            if (meta) meta.content = "#111110";
+          }
         } catch {}
       })();
     </script>
@@ -69,8 +75,6 @@
               </svg>
             </span>
             <span class="brand-name">PDF Tools</span>
-            <span class="brand-sep" aria-hidden="true">/</span>
-            <a class="brand-parent" href="https://iyazerski.dev/" target="_blank" rel="noopener noreferrer">iyazerski.dev</a>
           </div>
 
           <div class="top-actions">
@@ -95,8 +99,9 @@
         <section class="column column-docs" aria-labelledby="docsHeading">
           <div class="column-head">
             <h1 id="docsHeading" class="column-title">Documents</h1>
-            <div class="column-meta">
-              <span id="count">0</span> / 10 files
+            <div class="column-head-right">
+              <span class="column-meta"><span id="count">0</span> / 10 files</span>
+              <button id="clearBtn" class="btn-link clear-link" type="button" hidden>Clear all</button>
             </div>
           </div>
 
@@ -114,7 +119,7 @@
                   Drop PDF files here, or <span class="dz-link">browse</span>
                 </div>
                 <div class="dz-sub auth-when-authed">
-                  Up to 10 files, 30 MB each. Drag documents or pages to reorder.
+                  Up to 10 files, 30 MB each. Reorder documents or individual pages.
                 </div>
 
                 <div class="dz-title auth-when-unauthed">Sign in to upload PDFs</div>
@@ -124,19 +129,19 @@
               </div>
 
               <div class="dz-compact-view">
-                <span class="dz-compact-left">
-                  <svg class="dz-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <span class="dz-add-chip">
+                  <svg class="dz-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
                     <path d="M12 5v14M5 12h14" />
                   </svg>
-                  <span class="auth-when-authed">Add PDF files or drop here</span>
+                  <span class="auth-when-authed">Add PDFs</span>
                   <span class="auth-when-unauthed">Sign in to add PDFs</span>
                 </span>
-                <span class="dz-compact-hint">Drag to reorder</span>
+                <span class="dz-compact-hint">Drop files anywhere in this list</span>
               </div>
             </div>
             <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple hidden />
 
-            <ul id="fileList" class="file-list" aria-label="Uploaded PDFs"></ul>
+            <ul id="fileList" class="file-list" aria-label="Output order"></ul>
           </div>
         </section>
 
@@ -151,13 +156,13 @@
                 <label class="field-label" for="quality">Quality</label>
                 <span id="qualityValue" class="field-value">80%</span>
               </div>
-              <input id="quality" class="range" type="range" min="10" max="100" value="80" />
+              <input id="quality" class="range" type="range" min="10" max="100" value="80" aria-valuetext="80%" />
               <div class="presets" role="group" aria-label="Quality presets">
                 <button class="preset" type="button" data-quality="50">Compact</button>
                 <button class="preset is-active" type="button" data-quality="80">Balanced</button>
                 <button class="preset" type="button" data-quality="100">Original</button>
               </div>
-              <p id="qualityNote" class="field-note">Re-encodes embedded images to reduce file size.</p>
+              <p id="qualityNote" class="field-note">Re-encodes embedded images to reduce file size. Text-only PDFs may not shrink.</p>
             </div>
 
             <div class="export-section summary">
@@ -180,6 +185,7 @@
 
             <div class="export-section actions">
               <button id="mergeBtn" class="btn primary cta" type="button" disabled>
+                <span class="btn-spinner spinner" aria-hidden="true" hidden></span>
                 <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 4v11" />
                   <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
@@ -187,7 +193,7 @@
                 </svg>
                 <span id="mergeBtnLabel">Download PDF</span>
               </button>
-              <button id="clearBtn" class="btn clear-btn" type="button" disabled>Clear all</button>
+              <p id="mergeHint" class="merge-hint" hidden>Compressing images — this may take up to a minute.</p>
             </div>
           </div>
 
@@ -216,6 +222,18 @@
           </a>
         </div>
       </footer>
+    </div>
+
+    <div id="mobileBar" class="mobile-bar" aria-label="Quick download">
+      <div class="mobile-bar-meta">
+        <span id="mobileBarPages">0 pages</span>
+        <span class="mobile-bar-dot" aria-hidden="true">·</span>
+        <span id="mobileBarSize">0 B</span>
+      </div>
+      <button id="mobileMergeBtn" class="btn primary mobile-cta" type="button" disabled>
+        <span class="btn-spinner spinner" aria-hidden="true" hidden></span>
+        <span id="mobileMergeLabel">Download PDF</span>
+      </button>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -261,11 +279,26 @@
             <h2 class="modal-title" id="previewTitle">Preview</h2>
             <div class="preview-meta" id="previewMeta"></div>
           </div>
-          <button id="previewCloseBtn" class="btn icon-btn ghost" type="button" aria-label="Close">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
+          <div class="preview-actions">
+            <div class="preview-nav" role="group" aria-label="Navigate pages">
+              <button id="previewPrevBtn" class="btn icon-btn" type="button" aria-label="Previous page" title="Previous page (←)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
+              </button>
+              <button id="previewNextBtn" class="btn icon-btn" type="button" aria-label="Next page" title="Next page (→)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </button>
+            </div>
+            <button id="previewRemoveBtn" class="btn btn-danger-subtle" type="button" title="Remove this page from output">Remove</button>
+            <button id="previewCloseBtn" class="btn icon-btn ghost" type="button" aria-label="Close">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="preview-stage" aria-live="polite">
           <div id="previewLoading" class="preview-loading">Rendering page…</div>
