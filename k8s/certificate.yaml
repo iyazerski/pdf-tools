@@ -12,3 +12,7 @@ spec:
     kind: ClusterIssuer
   dnsNames:
     - __PUBLIC_HOST__
+  privateKey:
+    algorithm: ECDSA
+    size: 384
+    rotationPolicy: Always
