@@ -31,17 +31,16 @@
 
     <script>
       (() => {
+        let theme;
         try {
-          const t = localStorage.getItem("pdf-tools-theme");
-          if (t === "light" || t === "dark") {
-            document.documentElement.dataset.theme = t;
-            const meta = document.getElementById("themeColorMeta");
-            if (meta) meta.content = t === "dark" ? "#111110" : "#f7f7f5";
-          } else if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-            const meta = document.getElementById("themeColorMeta");
-            if (meta) meta.content = "#111110";
-          }
+          theme = localStorage.getItem("pdf-tools-theme");
         } catch {}
+        if (theme === "light" || theme === "dark") {
+          document.documentElement.dataset.theme = theme;
+        } else {
+          theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        if (theme === "dark") document.getElementById("themeColorMeta").content = "#111110";
       })();
     </script>
 
