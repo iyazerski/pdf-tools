@@ -15,7 +15,8 @@ on:
 
 concurrency:
   group: pdf-tools-deploy
-  cancel-in-progress: true
+  # Let the active rollout finish its smoke checks and rollback if needed.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -23,7 +24,10 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' && inputs.confirm_deployment == 'deploy' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_deployment == 'deploy') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     outputs:
       app_image: ${{ steps.image-refs.outputs.app_image }}
@@ -144,8 +148,8 @@ jobs:
           sed -e "s|__LETSENCRYPT_EMAIL__|${LETSENCRYPT_EMAIL}|g" k8s/clusterissuer-letsencrypt-prod.yaml | kubectl apply -f -
 
       - name: Record running release
-        # Remember the live revisions, so a failed deploy or smoke check can restore them.
-        run: scripts/release_guard.sh record deployment/pdf-tools
+        id: previous
+        run: scripts/release_guard.sh record
 
       - name: Deploy application
         run: |
@@ -157,11 +161,10 @@ jobs:
           kubectl -n "${NAMESPACE}" rollout status deployment/pdf-tools --timeout=300s
 
       - name: Smoke check public site
-        run: |
-          scripts/release_guard.sh smoke \
-            200 "https://${PUBLIC_HOST}/" \
-            200 "https://${PUBLIC_HOST}/healthz"
+        run: scripts/release_guard.sh smoke
 
       - name: Restore previous release
-        if: failure()
+        if: failure() && steps.previous.outputs.revision != ''
+        env:
+          PREVIOUS_REVISION: ${{ steps.previous.outputs.revision }}
         run: scripts/release_guard.sh restore

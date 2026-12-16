@@ -10,7 +10,7 @@
   --text: #141413;
   --text-secondary: #52524e;
   --text-muted: #63635e;
-  --accent: #c93825;
+
   --cta-bg: #141413;
   --cta-bg-hover: #2c2c2a;
   --cta-text: #ffffff;
@@ -61,7 +61,7 @@
     --text: #efefec;
     --text-secondary: #b3b3ac;
     --text-muted: #96968e;
-    --accent: #e05341;
+
     --cta-bg: #efefec;
     --cta-bg-hover: #ffffff;
     --cta-text: #111110;
@@ -105,7 +105,7 @@
   --text: #efefec;
   --text-secondary: #b3b3ac;
   --text-muted: #96968e;
-  --accent: #e05341;
+
   --cta-bg: #efefec;
   --cta-bg-hover: #ffffff;
   --cta-text: #111110;
@@ -158,10 +158,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-body[data-authed="1"] .auth-when-unauthed {
-  display: none !important;
-}
-
+[hidden],
+body[data-authed="1"] .auth-when-unauthed,
 body[data-authed="0"] .auth-when-authed {
   display: none !important;
 }
@@ -206,10 +204,6 @@ body.modal-open {
   display: inline-block;
   flex: 0 0 auto;
   animation: spin 0.7s linear infinite;
-}
-
-.spinner[hidden] {
-  display: none !important;
 }
 
 @keyframes spin {
@@ -376,10 +370,6 @@ body.modal-open {
   color: var(--danger);
   background: var(--danger-soft);
   padding: 2px 7px;
-}
-
-.clear-link[hidden] {
-  display: none !important;
 }
 
 /* Primary bordered sheet */
@@ -1130,20 +1120,12 @@ body.modal-open {
   height: 16px;
 }
 
-.btn-icon[hidden] {
-  display: none !important;
-}
-
 .merge-hint {
   margin: 2px 0 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--text-muted);
   text-align: center;
-}
-
-.merge-hint[hidden] {
-  display: none !important;
 }
 
 /* Privacy caption below export sheet */
@@ -1248,6 +1230,9 @@ body.modal-open {
 .toast.is-error {
   background: var(--danger);
   color: #ffffff;
+}
+
+.toast.show.is-error {
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1266,11 +1251,9 @@ body.modal-open {
   z-index: 50;
 }
 
-.modal-backdrop[hidden] {
-  display: none !important;
-}
-
 .modal {
+  max-height: 100%;
+  overflow: auto;
   width: 100%;
   max-width: 400px;
   background: var(--surface);

@@ -52,9 +52,12 @@ class Auth:
     def redirect(self, request: Request, *, login: bool) -> RedirectResponse:
         secure = self.secure
         if secure == "auto":
-            secure = self.trust_proxy and (
-                request.headers.get("x-forwarded-proto", "").partition(",")[0].strip().lower() == "https"
-                or "proto=https" in request.headers.get("forwarded", "").lower()
+            secure = request.scope.get("scheme") == "https" or (
+                self.trust_proxy
+                and (
+                    request.headers.get("x-forwarded-proto", "").partition(",")[0].strip().lower() == "https"
+                    or "proto=https" in request.headers.get("forwarded", "").lower()
+                )
             )
         response = RedirectResponse("/", 303)
         if login:

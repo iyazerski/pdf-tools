@@ -47,9 +47,14 @@ class Merge:
     def is_concatenation(self, counts: dict[str, int]) -> bool:
         if sum(counts.values()) != len(self.layout):
             return False
-        return self.layout == tuple(
-            Page(key, number) for key, count in counts.items() for number in range(1, count + 1)
-        )
+
+        layout = iter(self.layout)
+        for key, count in counts.items():
+            for number in range(1, count + 1):
+                ref = next(layout)
+                if ref.upload != key or ref.page != number:
+                    return False
+        return True
 
 
 @dataclass(frozen=True, slots=True)

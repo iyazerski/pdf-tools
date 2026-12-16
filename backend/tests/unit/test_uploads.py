@@ -3,7 +3,23 @@ from pathlib import Path
 import pytest
 
 from pdf_tools.domain.documents import MissingUpload
-from pdf_tools.integrations.uploads import Uploads
+from pdf_tools.integrations.uploads import Uploads, workspace
+
+
+def test_workspace_only_cleans_stale_jobs_after_acquiring_lock(tmp_path: Path) -> None:
+    upload = tmp_path / "upload-active"
+    merge = tmp_path / "merge-active"
+    with workspace(tmp_path):
+        upload.mkdir()
+        merge.mkdir()
+        with pytest.raises(BlockingIOError), workspace(tmp_path):
+            pass
+        assert upload.exists()
+        assert merge.exists()
+
+    with workspace(tmp_path):
+        assert not upload.exists()
+        assert not merge.exists()
 
 
 def store(uploads: Uploads) -> str:

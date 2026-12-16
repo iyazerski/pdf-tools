@@ -19,10 +19,11 @@ def workspace(root: Path) -> Generator[None]:
     root.mkdir(mode=0o700, exist_ok=True)
     if root.is_symlink() or root.stat().st_uid != os.getuid():
         raise PermissionError(root)
-    with (root / ".lock").open("w") as lock:
+
+    with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for pattern in ("upload-*", "merge-*"):
-            for stale in root.glob(pattern):
+        for stale in root.iterdir():
+            if stale.name.startswith(("upload-", "merge-")):
                 shutil.rmtree(stale)
         yield
 

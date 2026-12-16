@@ -77,7 +77,7 @@ class Processor:
     async def merge(self, work: Path, inputs: dict[str, Path], request: Merge, *, whole: bool) -> Path:
         async with self.job():
             # Ghostscript can concatenate whole inputs without an intermediate PDF.
-            if whole and (len(inputs) == 1 or request.quality < LOSSLESS):
+            if whole and request.quality < LOSSLESS:
                 sources = list(inputs.values())
             else:
                 # Feed ranges on stdin: 5000 alternating uploads can exceed ARG_MAX.

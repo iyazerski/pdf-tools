@@ -51,9 +51,7 @@
 
   const ACCESS_EMAIL = "ihar.yazerski@gmail.com";
 
-  const isAuthed = document.body && document.body.dataset
-    ? document.body.dataset.authed === "1"
-    : false;
+  const isAuthed = document.body.dataset.authed === "1";
 
   // Theme switcher: defaults to OS preference, toggles explicitly when clicked.
   function currentTheme() {
@@ -89,7 +87,7 @@
   }
 
   function buildAccessRequestMailto() {
-    const origin = window.location && window.location.origin ? window.location.origin : "";
+    const origin = location.origin;
     const subject = encodeURIComponent("Access request: PDF Tools");
     const body = encodeURIComponent(
       `Hi,\n\nPlease grant me access to PDF Tools (${origin}).\n\nThanks,\n`,
@@ -98,14 +96,8 @@
   }
 
   function setAuthError(message) {
-    if (!authError) return;
-    if (!message) {
-      authError.hidden = true;
-      authError.textContent = "";
-      return;
-    }
     authError.textContent = message;
-    authError.hidden = false;
+    authError.hidden = !message;
   }
 
   function refreshModalOpenClass() {
@@ -139,11 +131,8 @@
   // A failed login redirects to /?login_error=1. Show the error once, and drop the query so
   // a refresh doesn't show it again.
   function showLoginErrorFromUrl() {
-    const hasLoginError = document.body && document.body.dataset
-      ? document.body.dataset.loginError === "1"
-      : false;
-    if (!hasLoginError || isAuthed) return;
-    if (window.history && window.history.replaceState) window.history.replaceState({}, "", "/");
+    if (isAuthed || document.body.dataset.loginError !== "1") return;
+    history.replaceState({}, "", "/");
     openAuthModal("Invalid username or password.");
   }
 
@@ -155,7 +144,6 @@
     authReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : openAuthBtn;
     authModal.hidden = false;
     refreshModalOpenClass();
-    if (requestAccessLink) requestAccessLink.href = buildAccessRequestMailto();
     setAuthError(errorMessage);
     if (authUsername) authUsername.focus();
   }
@@ -283,7 +271,7 @@
       previewLoading.hidden = true;
     } catch (err) {
       if (abort.signal.aborted) return;
-      showToast(err && err.message ? err.message : "Preview failed.", { tone: "error" });
+      showToast(err?.message || "Preview failed.", { tone: "error" });
       closePreviewModal();
     }
   }
@@ -309,12 +297,6 @@
     } else {
       closePreviewModal();
     }
-  }
-
-  function requireAuthForUpload() {
-    if (isAuthed) return true;
-    openAuthModal();
-    return false;
   }
 
   if (openAuthBtn) openAuthBtn.addEventListener("click", () => openAuthModal());
@@ -451,32 +433,16 @@
   function computeOutputPositions() {
     const map = new Map();
     let cursor = 1;
-    let uncertain = false;
     for (const n of nodes) {
       if (n.type === "header") continue;
-      const d = docs.get(n.docId);
-      if (!d) continue;
-      if (n.type === "doc") {
-        if (d.pages == null) {
-          map.set(n.id, "…");
-          uncertain = true;
-        } else if (uncertain) {
-          map.set(n.id, "…");
-        } else if (d.pages === 1) {
-          map.set(n.id, String(cursor));
-          cursor += 1;
-        } else {
-          map.set(n.id, `${cursor}–${cursor + d.pages - 1}`);
-          cursor += d.pages;
-        }
-      } else if (n.type === "page") {
-        if (uncertain) {
-          map.set(n.id, "…");
-        } else {
-          map.set(n.id, String(cursor));
-          cursor += 1;
-        }
+      const pages = n.type === "page" ? 1 : docs.get(n.docId).pages;
+      if (pages == null || cursor == null) {
+        cursor = null;
+        map.set(n.id, "…");
+        continue;
       }
+      map.set(n.id, pages === 1 ? String(cursor) : `${cursor}–${cursor + pages - 1}`);
+      cursor += pages;
     }
     return map;
   }
@@ -503,8 +469,7 @@
     return sum;
   }
 
-  function estimateOutputBytes() {
-    const used = usedInputBytes();
+  function estimateOutputBytes(used) {
     if (used === 0) return 0;
     const q = Number(quality.value);
     if (q >= LOSSLESS_QUALITY) return Math.round(used);
@@ -585,7 +550,7 @@
 
     const inBytes = totalInputBytes();
     const usedBytes = usedInputBytes();
-    const estBytes = estimateOutputBytes();
+    const estBytes = estimateOutputBytes(usedBytes);
     inputSize.textContent = formatBytes(inBytes);
     const estText = hasAny ? `≈ ${formatBytes(estBytes)}` : "0 B";
     estimatedSize.textContent = estText;
@@ -632,13 +597,15 @@
    */
   function uploadDoc(d) {
     if (!d.upload) {
+      const retry = d.status !== "uploading";
       d.status = "uploading";
       d.uploadId = null;
       d.error = "";
       d.upload = sendUpload(d).finally(() => {
         d.upload = null;
       });
-      renderList();
+      // New files render together after the whole selection is added.
+      if (retry) renderList();
     }
     return d.upload;
   }
@@ -669,7 +636,7 @@
         if (!Number.isInteger(pages) || pages <= 0 || !uploadId) error = "Invalid upload response";
       }
     } catch (err) {
-      error = err && err.message ? err.message : "Upload failed.";
+      error = err?.message || "Upload failed.";
     }
 
     if (docs.get(d.id) !== d) {
@@ -702,6 +669,7 @@
    * @param {string} uploadId
    */
   async function reuploadExpired(d, uploadId) {
+    if (docs.get(d.id) !== d) return false;
     if (d.status === "ready" && d.uploadId === uploadId) {
       if (Date.now() - d.uploadedAt < MIN_UPLOAD_AGE_TO_RETRY_MS) {
         d.status = "failed";
@@ -729,7 +697,8 @@
     d.probedUploadId = uploadId;
     try {
       const res = await fetch(url, { credentials: "same-origin" });
-      if (res.status === 404) await reuploadExpired(d, uploadId);
+      // A merge owns retries while in flight. Don't replace its upload IDs.
+      if (res.status === 404 && !merging) await reuploadExpired(d, uploadId);
     } catch {
       // The thumbnail stays broken, and a preview or merge reports the problem.
     }
@@ -754,9 +723,6 @@
   function canCollapse(docId) {
     const d = docs.get(docId);
     if (!d || d.pages == null) return false;
-    const pageNodes = nodes.filter((n) => n.type === "page" && n.docId === docId);
-    if (pageNodes.length !== d.pages) return false;
-    // Only allow collapse if pages are contiguous right after the header and in 1..N order.
     const headerIdx = nodes.findIndex((n) => n.type === "header" && n.docId === docId);
     if (headerIdx < 0) return false;
     for (let i = 0; i < d.pages; i += 1) {
@@ -781,9 +747,7 @@
     for (let p = 1; p <= d.pages; p += 1) {
       pages.push({ id: `p_${docId}_${p}`, type: "page", docId, page: p });
     }
-    const copy = nodes.slice();
-    copy.splice(idx, 1, header, ...pages);
-    nodes = copy;
+    nodes.splice(idx, 1, header, ...pages);
     renderList();
   }
 
@@ -793,9 +757,7 @@
     if (headerIdx < 0) return;
     const d = docs.get(docId);
     if (!d || d.pages == null) return;
-    const copy = nodes.slice();
-    copy.splice(headerIdx, d.pages + 1, { id: `d_${docId}`, type: "doc", docId });
-    nodes = copy;
+    nodes.splice(headerIdx, d.pages + 1, { id: `d_${docId}`, type: "doc", docId });
     renderList();
   }
 
@@ -812,10 +774,8 @@
     const target = findMoveTarget(idx, delta);
     if (target < 0) return;
 
-    const copy = nodes.slice();
-    const [item] = copy.splice(idx, 1);
-    copy.splice(target, 0, item);
-    nodes = copy;
+    const [item] = nodes.splice(idx, 1);
+    nodes.splice(target, 0, item);
     renderList();
 
     const row = fileList.querySelector(`.file[data-id="${CSS.escape(nodeId)}"]`);
@@ -862,27 +822,18 @@
 
     const positions = computeOutputPositions();
 
-    function iconBtn({ kind, label, onClick, disabled = false, extraClass = "" }) {
+    function actionButton({ kind, text, label, onClick, disabled = false, extraClass = "" }) {
       const b = document.createElement("button");
-      b.className = `btn icon-btn ghost${kind === "danger" ? " danger" : ""}${extraClass ? ` ${extraClass}` : ""}`;
       b.type = "button";
+      b.className = text ? "btn btn-text-action" : "btn icon-btn ghost";
+      if (kind === "danger") b.classList.add("danger");
+      if (extraClass) b.className += " " + extraClass;
       b.innerHTML = kind === "danger" ? ICONS.trash : ICONS[kind];
-      b.setAttribute("aria-label", label);
-      b.title = label;
-      b.disabled = disabled;
-      b.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick();
-      });
-      return b;
-    }
-
-    function textActionBtn({ text, icon, label, onClick, disabled = false }) {
-      const b = document.createElement("button");
-      b.className = "btn btn-text-action";
-      b.type = "button";
-      b.innerHTML = `<span>${text}</span>${ICONS[icon]}`;
+      if (text) {
+        const caption = document.createElement("span");
+        caption.textContent = text;
+        b.prepend(caption);
+      }
       b.setAttribute("aria-label", label);
       b.title = label;
       b.disabled = disabled;
@@ -935,15 +886,7 @@
         thumb.disabled = !canPreview;
         thumb.setAttribute("aria-label", `Preview ${d.name}, page ${n.page}`);
         thumb.title = canPreview ? "Preview page" : "Preview not available yet";
-        thumb.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          if (!canPreview) {
-            showToast("Preview is not available yet.");
-            return;
-          }
-          void openPreview(n.id, thumb);
-        });
+        thumb.addEventListener("click", () => openPreview(n.id, thumb));
 
         if (canPreview) {
           const img = document.createElement("img");
@@ -1003,7 +946,7 @@
 
       if (n.type !== "page" && d.status === "failed") {
         tools.appendChild(
-          iconBtn({
+          actionButton({
             kind: "retry",
             label: "Upload again",
             onClick: () => uploadDoc(d),
@@ -1017,7 +960,7 @@
         const canUp = findMoveTarget(idx, -1) >= 0;
         const canDown = findMoveTarget(idx, 1) >= 0;
         moveGroup.appendChild(
-          iconBtn({
+          actionButton({
             kind: "arrowUp",
             label: "Move up (Alt+↑)",
             onClick: () => moveNode(n.id, -1, ".move-up"),
@@ -1026,7 +969,7 @@
           }),
         );
         moveGroup.appendChild(
-          iconBtn({
+          actionButton({
             kind: "arrowDown",
             label: "Move down (Alt+↓)",
             onClick: () => moveNode(n.id, 1, ".move-down"),
@@ -1041,16 +984,16 @@
         const canExpand = d.pages != null && d.pages > 1;
         if (canExpand) {
           tools.appendChild(
-            textActionBtn({
+            actionButton({
               text: "Pages",
-              icon: "chevronDown",
+              kind: "chevronDown",
               label: "Show pages",
               onClick: () => expandDoc(n.docId),
             }),
           );
         }
         tools.appendChild(
-          iconBtn({
+          actionButton({
             kind: "danger",
             label: "Remove document",
             onClick: () => removeDocEverywhere(n.docId),
@@ -1059,16 +1002,16 @@
       } else if (n.type === "header") {
         const collapsible = canCollapse(n.docId);
         tools.appendChild(
-          textActionBtn({
+          actionButton({
             text: "Collapse",
-            icon: "chevronUp",
+            kind: "chevronUp",
             label: collapsible ? "Hide pages" : "Restore original page order to collapse",
             onClick: () => collapseDoc(n.docId),
             disabled: !collapsible,
           }),
         );
         tools.appendChild(
-          iconBtn({
+          actionButton({
             kind: "danger",
             label: "Remove document",
             onClick: () => removeDocEverywhere(n.docId),
@@ -1076,7 +1019,7 @@
         );
       } else {
         tools.appendChild(
-          iconBtn({
+          actionButton({
             kind: "danger",
             label: "Remove page",
             onClick: () => removePage(n.id, n.docId),
@@ -1273,7 +1216,7 @@
   function commitOrderFromDom() {
     const order = new Map(Array.from(fileList.children, (li, i) => [li.dataset.id, i]));
     const position = (n) => order.get(n.id) ?? order.size;
-    nodes = nodes.slice().sort((a, b) => position(a) - position(b));
+    nodes.sort((a, b) => position(a) - position(b));
   }
 
   function buildLayout() {
@@ -1317,7 +1260,7 @@
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       showToast("Downloaded merged.pdf.");
     } catch (err) {
-      showToast(err && err.message ? err.message : "Merge failed.", { tone: "error" });
+      showToast(err?.message || "Merge failed.", { tone: "error" });
     } finally {
       merging = false;
       setUiState();
@@ -1325,8 +1268,8 @@
   }
 
   // Sends the merge request, uploading files again when the server has dropped them.
-  // reuploadExpired fails for uploads that go missing again soon, so the loop ends.
   async function requestMerge(q) {
+    const retried = new Set();
     for (;;) {
       const res = await fetch("/api/merge", {
         method: "POST",
@@ -1341,7 +1284,10 @@
       if (res.status === 404) {
         const missing = res.headers.get("Missing-Upload");
         const d = Array.from(docs.values()).find((x) => x.uploadId === missing);
-        if (d && await reuploadExpired(d, missing)) continue;
+        if (d && !retried.has(d.id)) {
+          retried.add(d.id);
+          if (await reuploadExpired(d, missing)) continue;
+        }
       }
       if (!res.ok) {
         const text = await res.text().catch(() => "");
@@ -1356,28 +1302,13 @@
   renderQualityLabel();
   renderList();
 
-  // Gate upload interactions last so earlier listeners remain simple.
-  dropzone.addEventListener("click", (e) => {
-    if (!requireAuthForUpload()) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    fileInput.click();
+  dropzone.addEventListener("click", () => {
+    if (isAuthed) fileInput.click();
+    else openAuthModal();
   });
   dropzone.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
-    if (!requireAuthForUpload()) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    fileInput.click();
-  });
-  fileInput.addEventListener("click", (e) => {
-    if (!requireAuthForUpload()) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
+    e.preventDefault();
+    dropzone.click();
   });
 })();

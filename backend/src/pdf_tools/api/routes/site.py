@@ -8,7 +8,6 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 
 from pdf_tools.api.auth import Auth
-from pdf_tools.api.schemas.auth import Login
 from pdf_tools.config.settings import ROOT
 
 DIST = ROOT / "frontend/dist"
@@ -66,11 +65,14 @@ def site_router(auth: Auth) -> APIRouter:
     @router.get("/")
     async def index(request: Request) -> Response:
         signed_in = auth.signed_in(request)
-        return await pages[signed_in, not signed_in and "login_error" in request.query_params](request)
+        login_error = not signed_in and "login_error" in request.query_params
+        return await pages[signed_in, login_error](request)
 
     @router.post("/login", dependencies=[Depends(auth.throttle)])
-    async def login(request: Request, form: Annotated[Login, Form()]) -> RedirectResponse:
-        if not auth.sessions.matches(form.username, form.password):
+    async def login(
+        request: Request, username: Annotated[str, Form()] = "", password: Annotated[str, Form()] = ""
+    ) -> RedirectResponse:
+        if not auth.sessions.matches(username, password):
             return RedirectResponse("/?login_error=1", 303)
         return auth.redirect(request, login=True)
 

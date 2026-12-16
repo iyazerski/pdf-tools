@@ -7,8 +7,12 @@ from starlette.datastructures import UploadFile
 from starlette.responses import FileResponse, Response
 
 from pdf_tools.api.auth import Auth
-from pdf_tools.api.schemas.documents import MergeRequest, UploadResponse
-from pdf_tools.use_cases.documents import Documents
+from pdf_tools.api.schemas.documents import MergeRequest
+from pdf_tools.use_cases.documents import Documents, UploadResponse
+
+
+def media_type(value: str | None) -> str:
+    return (value or "").partition(";")[0].strip().lower()
 
 
 async def downloads() -> AsyncIterator[AsyncExitStack]:
@@ -25,16 +29,15 @@ def documents_router(auth: Auth, documents: Documents) -> APIRouter:
 
     @router.post("/npages")
     async def upload(request: Request) -> UploadResponse:
-        if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "multipart/form-data":
+        if media_type(request.headers.get("content-type")) != "multipart/form-data":
             raise HTTPException(400, "Expected multipart/form-data")
         async with request.form(max_files=1, max_fields=2) as form:
             file = form.get("file")
             if not isinstance(file, UploadFile):
                 raise HTTPException(400, "Missing file")
-            if (file.content_type or "").partition(";")[0].strip() not in ("", "application/pdf"):
+            if media_type(file.content_type) not in ("", "application/pdf"):
                 raise HTTPException(400, "Only PDF files are allowed")
-            stored = await documents.store(file.file)
-        return UploadResponse(upload_id=stored.upload_id, pages=stored.pages)
+            return await documents.store(file.file)
 
     @router.delete("/upload/{upload}")
     async def delete(upload: str) -> Response:
@@ -50,7 +53,7 @@ def documents_router(auth: Auth, documents: Documents) -> APIRouter:
 
     @router.post("/merge")
     async def merge(request: Request, stack: Download) -> FileResponse:
-        if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+        if media_type(request.headers.get("content-type")) != "application/json":
             raise HTTPException(415, "Expected Content-Type: application/json")
         body = await request.body()
         try:
