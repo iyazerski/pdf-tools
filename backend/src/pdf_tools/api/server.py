@@ -5,8 +5,10 @@ from pdf_tools.config.settings import Settings
 
 
 def run() -> None:
+    """Start the server with proxy header handling left to the application."""
     settings = Settings()
     host, port = settings.bind_addr.rsplit(":", 1)
+
     uvicorn.run(
         create_app(settings),
         host=host.strip("[]"),

@@ -24,4 +24,5 @@ class Settings(BaseSettings):
     @field_validator("log_level", "cookie_secure", mode="before")
     @classmethod
     def normalize(cls, value: object) -> object:
+        """Accept mixed case and surrounding whitespace in log level and cookie settings."""
         return value.strip().lower() if isinstance(value, str) else value
