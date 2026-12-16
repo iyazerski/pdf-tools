@@ -16,8 +16,3 @@ class MergeRequest(BaseModel):
 
     def command(self) -> Merge:
         return Merge(tuple(Page(ref.upload, ref.page) for ref in self.layout), self.quality)
-
-
-class UploadResponse(BaseModel):
-    upload_id: str
-    pages: int
