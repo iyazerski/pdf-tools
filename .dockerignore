@@ -1,7 +1,10 @@
-.git
-.github
-.env
-/pdf-tools
-**/*.log
-**/*.tmp
-**/.DS_Store
+**
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/src/**
+!frontend/package.json
+!frontend/build.ts
+!frontend/src/**
+!frontend/public/**
+**/__pycache__
+**/*.egg-info

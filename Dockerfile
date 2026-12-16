@@ -1,20 +1,25 @@
-FROM golang:1.27-trixie AS build
-WORKDIR /src
+FROM oven/bun:1.4.5-slim AS frontend
+WORKDIR /app/frontend
+COPY frontend/ ./
+RUN bun run build
 
-# Download modules in their own layer so source-only changes reuse it.
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/pdf-tools .
+FROM python:3.14-slim-trixie AS backend
+COPY --from=ghcr.io/astral-sh/uv:0.13.16 /uv /bin/uv
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
+COPY backend/src src
+RUN uv sync --locked --no-dev --compile-bytecode
 
-FROM debian:trixie-slim
-
+FROM python:3.14-slim-trixie
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ghostscript \
+  && apt-get install -y --no-install-recommends ghostscript qpdf \
   && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build /out/pdf-tools /usr/local/bin/pdf-tools
-
+WORKDIR /app/backend
+COPY --from=backend /app/backend ./
+COPY --from=frontend /app/frontend/dist /app/frontend/dist
+ENV PATH="/app/backend/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 EXPOSE 8091
 USER 10001:10001
 CMD ["pdf-tools"]

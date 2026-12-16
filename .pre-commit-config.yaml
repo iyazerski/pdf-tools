@@ -12,44 +12,47 @@ repos:
 
   - repo: local
     hooks:
-      - id: gofmt
-        name: gofmt
-        entry: gofmt -w
-        language: system
-        types: [go]
-
-      # Applies the modernizers that gopls shows as hints in the editor.
-      - id: go-fix
-        name: go fix
-        entry: go fix ./...
+      - id: frontend-build
+        name: Build frontend
+        entry: bun run --cwd frontend build
         language: system
         pass_filenames: false
-        types: [go]
+        always_run: true
 
-      - id: go-mod-tidy
-        name: go mod tidy
-        entry: go mod tidy
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --project backend ruff check --fix
+        require_serial: true
+        language: system
+        pass_filenames: true
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --project backend ruff format
+        require_serial: true
+        language: system
+        pass_filenames: true
+        types: [python]
+
+      - id: ty
+        name: ty check
+        entry: uv run --project backend ty check --project backend
+        require_serial: true
+        language: system
+        pass_filenames: true
+        types: [python]
+
+      - id: layer-imports
+        name: layer imports
+        entry: uv run --directory backend python scripts/check_layer_imports.py
         language: system
         pass_filenames: false
-        files: (\.go|^go\.(mod|sum))$
+        types: [python]
 
-      - id: govulncheck
-        name: govulncheck
-        entry: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - id: pytest
+        name: Run tests
+        entry: uv run --directory backend pytest -q
         language: system
         pass_filenames: false
-        files: ^go\.(mod|sum)$
-
-      - id: golangci-lint
-        name: golangci-lint
-        entry: go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 run
-        language: system
-        pass_filenames: false
-        types: [go]
-
-      - id: go-test
-        name: go test
-        entry: go test -race ./...
-        language: system
-        pass_filenames: false
-        types: [go]
+        always_run: true

@@ -3,7 +3,7 @@
 A small web app for merging PDFs. You log in, drop in up to 10 PDFs, arrange their pages,
 pick a quality, and download one merged PDF.
 
-It's a single Go binary with no database. Uploaded files are kept in a temporary directory
+It's a FastAPI app with no database. Uploaded files are kept in a temporary directory
 for a while and then deleted.
 
 ## Features
@@ -16,94 +16,79 @@ for a while and then deleted.
 
 ## Quick start
 
-You need:
-
-- [Go](https://go.dev/dl/) (the version in `go.mod`)
-- [Ghostscript](https://www.ghostscript.com) (`brew install ghostscript` on macOS). It's used
-  for page previews and for compression below quality 100.
-
-Create a `.env` file in the repo root. The app reads it on startup.
+Install [uv](https://docs.astral.sh/uv/), [Bun](https://bun.sh/), qpdf and Ghostscript.
+On macOS:
 
 ```bash
-APP_USERNAME=admin
-APP_PASSWORD=admin
-SESSION_SECRET=any-long-random-string
+brew install uv oven-sh/bun/bun qpdf ghostscript
+cp .env.example .env
 ```
 
-Then run the app:
+Set your username and password in `.env` and set `SESSION_SECRET` to a long random
+string (for example, the output of `openssl rand -hex 32`). From the repo root:
 
 ```bash
-go run .
+bun run --cwd frontend build
+uv run --directory backend pdf-tools
 ```
 
-Open http://localhost:8091 and log in with the username and password from `.env`.
-
-The HTML, JS, and CSS are compiled into the binary, so restart `go run .` after you change
-them.
+Open http://localhost:8091. Rebuild after changing frontend files and restart the
+server to pick up new assets or templates.
 
 ### With Docker instead
 
-The image already includes Ghostscript:
-
 ```bash
 docker build -t pdf-tools .
-docker run --rm -p 8091:8091 \
-  -e APP_USERNAME=admin -e APP_PASSWORD=admin -e SESSION_SECRET=any-long-random-string \
-  pdf-tools
+docker run --rm -p 8091:8091 --env-file .env pdf-tools
 ```
 
 ## How it works
 
 1. **Upload.** The browser sends each PDF to `POST /api/npages`. The server saves it to its
-   own temporary directory, counts its pages, and returns an upload ID and the page count.
+   own temporary directory, counts its pages with qpdf, and returns an upload ID and the page count.
 2. **Preview.** Thumbnails and full-size pages come from `GET /api/page/{upload}/{page}`.
    Ghostscript renders them on first request, and the server reuses them after that.
 3. **Merge.** `POST /api/merge` gets the page layout as a list of `(upload ID, page)` pairs
-   and a quality. The server builds the PDF with [pdfcpu](https://github.com/pdfcpu/pdfcpu).
+   and a quality. The server assembles the selected pages with [qpdf](https://qpdf.sourceforge.io/).
    Below quality 100, Ghostscript then re-encodes the images to make the file smaller.
 4. **Cleanup.** An upload is deleted when you remove it in the UI, when it's idle for longer
    than `UPLOAD_CACHE_TTL_SECS`, when newer uploads push it out of the full cache, or when
    the server stops. The API answers `404` for a deleted upload, and the browser then
-   uploads the file again from its own copy. Work files live in `$TMPDIR/pdf-tools`, which
-   the server empties on startup, so files from a crashed process don't stay behind.
+   uploads the file again from its own copy. On startup, the server clears stale uploads
+   and merges from `$TMPDIR/pdf-tools` in case the previous process crashed.
 
 All `/api/` routes need a valid session cookie. The server runs only `MAX_PDF_JOBS` PDF jobs
-at once. When it's busy, other requests wait for a free slot or get a `503`. pdfcpu keeps
-all pages of a merge in memory, so only one merge at a time runs its pdfcpu steps.
+at once. Other requests wait for a free slot or get a `503`. Only one qpdf assembly runs
+at a time to limit peak memory. Run one Uvicorn worker and one replica: the upload
+index, login limits, and job queue live in memory.
 
 ## Project layout
 
-| Path | What's there |
+| Path | Responsibility |
 |---|---|
-| `main.go`, `config.go` | Startup, environment config, and graceful shutdown |
-| `internal/server/` | HTTP routes, login, rate limiting, uploads API, previews, static assets |
-| `internal/pdf/` | Page counting, merging, compression, and rendering (pdfcpu and Ghostscript) |
-| `internal/uploads/` | Keeps uploaded files on disk and deletes them when they expire |
-| `internal/session/` | Checks the login and signs session cookies |
-| `internal/pdftest/` | Helpers that write tiny PDFs for tests |
-| `templates/`, `static/` | The single-page UI (`index.html`, `app.js`, `styles.css`) |
+| `backend/src/pdf_tools/api/` | FastAPI routes, HTTP schemas, cookies, Jinja template, and app startup |
+| `backend/src/pdf_tools/config/` | Environment settings |
+| `backend/src/pdf_tools/domain/` | Page selection, preview batches, validation, signed sessions |
+| `backend/src/pdf_tools/use_cases/` | Upload, preview, and merge workflows |
+| `backend/src/pdf_tools/integrations/` | Disk cache and qpdf/Ghostscript processes |
+| `frontend/src/`, `frontend/public/` | Browser JS, CSS, and static assets. Bun builds `frontend/dist/`. |
+| `backend/tests/` | Unit and API integration tests |
 | `k8s/`, `.github/workflows/`, `scripts/` | Deployment |
 
 ## Development
 
-Run the tests:
+Run `prek install` once to enable the hooks. `prek run --all-files` builds the UI, runs
+Ruff and ty, checks layer imports, and runs pytest. CI uses the same hooks.
+
+To run just the tests after building the frontend:
 
 ```bash
-go test ./...
+uv run --directory backend pytest
 ```
 
-Tests that need Ghostscript are skipped when `gs` isn't installed.
-
-The repo uses [prek](https://prek.j178.dev) for git hooks (`brew install prek`). Enable
-them once:
-
-```bash
-prek install
-```
-
-On every commit, the hooks run `gofmt`, `go fix`, `go mod tidy`, `govulncheck`,
-`golangci-lint`, and `go test -race`. To run them by hand, use `prek run --all-files`.
-CI runs the same hooks.
+`backend/scripts/check_layer_imports.py` keeps HTTP dependencies in the API and
+Pydantic models in schemas and config. The domain doesn't import other layers.
+Use cases can call integrations, never the reverse.
 
 ## Configuration
 
