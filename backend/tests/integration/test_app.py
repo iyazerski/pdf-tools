@@ -17,8 +17,8 @@ CREDENTIALS = {"username": "test", "password": "secret"}
 def client(tmp_path: Path) -> Generator[TestClient]:
     settings = Settings.model_validate(
         {
-            "app_username": "test",
-            "app_password": "secret",
+            "app_username": CREDENTIALS["username"],
+            "app_password": CREDENTIALS["password"],
             "session_secret": "key",
             "cookie_secure": "auto",
             "trust_proxy_headers": True,
@@ -32,7 +32,8 @@ def client(tmp_path: Path) -> Generator[TestClient]:
 
 @pytest.fixture
 def logged_in(client: TestClient) -> TestClient:
-    assert client.post("/login", data=CREDENTIALS).status_code == 303
+    response = client.post("/login", data=CREDENTIALS)
+    assert response.headers["location"] == "/"
     return client
 
 
@@ -46,7 +47,7 @@ def pdf(*widths: int) -> bytes:
 
 
 def upload(client: TestClient, data: bytes, count: int) -> str:
-    response = client.post("/api/npages", files={"file": ("a.pdf", data, "application/pdf")})
+    response = client.post("/api/npages", files={"file": ("a.pdf", data, "Application/PDF")})
     assert response.status_code == 200, response.text
     assert response.json()["pages"] == count
     return response.json()["upload_id"]
@@ -78,6 +79,8 @@ def test_login_throttle_and_proxy(client: TestClient) -> None:
         "/login", data=CREDENTIALS, headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "192.0.2.2"}
     )
     assert "Secure" in other.headers["set-cookie"]
+    direct = client.post("https://testserver/login", data=CREDENTIALS)
+    assert "Secure" in direct.headers["set-cookie"]
 
 
 def test_upload_preview_merge_delete(logged_in: TestClient, tmp_path: Path) -> None:
