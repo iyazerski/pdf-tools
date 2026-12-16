@@ -14,6 +14,7 @@ DIST = ROOT / "frontend/dist"
 
 
 def cached(data: bytes, media: str, cache: str) -> Callable[[Request], Awaitable[Response]]:
+    """Build a response handler that honors If-None-Match for fixed content."""
     tag = f'"{sha256(data).hexdigest()[:16]}"'
     headers = {"Cache-Control": cache, "ETag": tag}
 
@@ -26,7 +27,10 @@ def cached(data: bytes, media: str, cache: str) -> Callable[[Request], Awaitable
 
 
 def site_router(auth: Auth) -> APIRouter:
+    """Serve the prebuilt site, session routes, and health check."""
     router = APIRouter()
+
+    # Hash the script and stylesheet once to version their URLs in the page.
     version = sha256()
     for path, media in {
         "static/app.js": "text/javascript",
@@ -41,12 +45,15 @@ def site_router(auth: Auth) -> APIRouter:
         if path.startswith("static/"):
             version.update(data)
             cache = "public, max-age=31536000, immutable"
+
         router.add_api_route("/" + path, cached(data, media, cache), methods=["GET", "HEAD"])
 
     templates = Path(__file__).resolve().parents[1] / "templates"
     template = Environment(loader=FileSystemLoader(templates), autoescape=True, undefined=StrictUndefined).get_template(
         "index.html"
     )
+
+    # Pre-render each login state so requests only select a cached page.
     pages = {}
     for signed_in, error in ((True, False), (False, False), (False, True)):
         html = template.render(

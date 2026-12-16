@@ -23,23 +23,32 @@ BODY_LIMITS = {"/api/npages": MAX_FILE_BYTES + (1 << 20), "/api/merge": 1 << 20}
 
 
 class BodyLimit:
+    """Limit the total bytes and time available to read an HTTP request body."""
+
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Enforce the route's limits as the application reads each chunk."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
+
+        # Set both limits once so each chunk draws on the same budget.
         remaining = BODY_LIMITS.get(scope["path"], 4096)
         deadline = asyncio.get_running_loop().time() + 300
 
         async def limited() -> Message:
+            """Read one chunk within the remaining time and byte limits."""
             nonlocal remaining
+
             try:
                 async with asyncio.timeout_at(deadline):
                     message = await receive()
             except TimeoutError as exc:
                 raise HTTPException(408, "Request timed out") from exc
+
+            # Count actual bytes even when Content-Length is missing.
             remaining -= len(message.get("body", b""))
             if remaining < 0:
                 raise HTTPException(413, "Request body is too large")
@@ -49,6 +58,7 @@ class BodyLimit:
 
 
 def create_app(settings: Settings, root: Path | None = None) -> FastAPI:
+    """Build the web app with its own upload cache and PDF job limits."""
     root = root or Path(tempfile.gettempdir()) / "pdf-tools"
     uploads = Uploads(root, settings.upload_cache_ttl_secs)
     documents = Documents(uploads, Processor(settings.max_pdf_jobs, settings.external_process_timeout_secs))
@@ -56,6 +66,7 @@ def create_app(settings: Settings, root: Path | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        """Keep the workspace locked until the upload sweeper finishes cleanup."""
         with workspace(uploads.root):
             task = asyncio.create_task(uploads.sweep())
             try:
@@ -84,6 +95,7 @@ def create_app(settings: Settings, root: Path | None = None) -> FastAPI:
 
     @app.exception_handler(MissingUpload)
     async def missing(request: Request, exc: MissingUpload) -> PlainTextResponse:
+        # Tell the merge client which file to upload again.
         headers = {"Missing-Upload": exc.upload_id} if request.method == "POST" else {}
         return PlainTextResponse(str(exc), 404, headers=headers)
 

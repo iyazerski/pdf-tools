@@ -15,4 +15,5 @@ class MergeRequest(BaseModel):
     quality: int = 80
 
     def command(self) -> Merge:
+        """Build a merge command that preserves page order and duplicates."""
         return Merge(tuple(Page(ref.upload, ref.page) for ref in self.layout), self.quality)
